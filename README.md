@@ -1,5 +1,7 @@
 # 5-Stage Pipelined RV32I Processor with L1 Caches and gshare Branch Prediction
 
+![CI](https://github.com/ShayaanHassan0/riscv-pipeline/actions/workflows/ci.yml/badge.svg)
+
 SystemVerilog implementation of a 5-stage in-order RISC-V (RV32I) core with split
 I/D caches, a gshare + BTB branch predictor, a full hazard unit, and a
 self-checking verification flow (assembler + golden-model ISS + RTL testbench).
@@ -55,6 +57,7 @@ sw/      asm.py iss.py        assembler (no toolchain needed) + golden ISS
          tests/*.s            5 directed tests + 5 benchmarks
 model/   pipe_model.py        cycle-level Python transcription of the RTL
          mutate.py sweep.py   bug-injection check, design-space sweeps
+         trace_diff.py        first-divergence finder: RTL branch trace vs model
 ```
 
 ## Running
@@ -74,24 +77,41 @@ make synth               # yosys resource estimate of cpu_subsystem
 The testbench compares all 31 registers **and** the retired-instruction count with
 the ISS, and prints a `STATS` line (cycles, mispredicts, cache misses, ...).
 
-## Verification status (read this)
+## Verification status
 
-* **Verified in the environment this was generated in:** the assembler (known
-  encodings), the ISS (10 programs, ~120 checks against independent Python
-  implementations: `make selftest`), and the cycle-level model against the ISS on
-  all 10 programs. Mutation tests confirm the suite catches missing load-use
-  stalls, missing MEM/WB forwarding, and the stall-capture bug above.
-* **Not yet run:** the SystemVerilog itself. No HDL simulator was available when
-  this was written, so expect to fix a few tool-specific compile issues on the
-  first `make test`. The RTL and `pipe_model.py` are line-by-line transcriptions,
-  so a mismatch in the `STATS` line (cycle count) between them points straight at
-  an RTL bug.
-* Quote only numbers you measured from the RTL run, and only claim what you can
-  explain in an interview.
+* **RTL regression:** compiles cleanly under Verilator 5.020 and passes **10/10**
+  programs. For each one the testbench checks all 31 registers and the
+  retired-instruction count against the golden ISS.
+* **Reference models:** assembler checked against known encodings; ISS checked
+  against independent Python implementations (`make selftest`); a cycle-level
+  model (`model/pipe_model.py`) agrees with the ISS on all 10 programs.
+* **Test-suite strength:** mutation tests (`model/mutate.py`) confirm the suite
+  catches a missing load-use stall, missing MEM/WB forwarding, and the
+  D-cache-stall operand-capture bug described above.
+* **Open item:** RTL and model cycle counts agree exactly on the branch-free
+  tests but differ by 0-0.5% on branch-heavy ones (RTL has slightly more branch
+  mispredictions; architectural results and instruction counts are identical).
+  `model/trace_diff.py` pinpoints the first diverging branch:
+  `make test TRACE=1 BUILD=build_trace` then
+  `python3 model/trace_diff.py bench_sort --sim build_trace/obj/sim`.
+* Not done yet: fmax / area from a synthesis + place-and-route run.
 
-## Cycle-model results (design-space exploration; confirm against RTL)
+## Results (RTL, Verilator 5.020, default config: 1 KB L1 I$/D$, 8-cycle memory)
 
-| Benchmark | CPI static-NT | CPI gshare+BTB | mispredicts (NT -> gshare) |
+| Test | Cycles | Instructions | CPI | Branch acc. | I$ hit | D$ hit |
+|---|---|---|---|---|---|---|
+| bench_fib    | 29,301 | 24,375 | 1.20 | 76.0% | 100.0% | 99.8% |
+| bench_matmul | 24,253 | 21,567 | 1.12 | 85.8% | 99.9%  | 96.2% |
+| bench_sieve  | 92,234 | 51,339 | 1.80 | 96.8% | 100.0% | 80.5% |
+| bench_sort   | 20,699 | 16,791 | 1.23 | 82.0% | 99.9%  | 99.7% |
+| bench_stream | 64,498 | 28,429 | 2.27 | 99.4% | 100.0% | 64.9% |
+
+Directed tests (`t_*`) are correctness tests, not performance benchmarks; their
+CPI is dominated by cold-start cache misses on very short programs.
+
+### Predictor ablation (cycle model; reproduce on RTL with `make bench BP_MODE=0 BUILD=build_nt`)
+
+| Benchmark | CPI static not-taken | CPI gshare + BTB | mispredicts |
 |---|---|---|---|
 | bench_sort   | 1.52 | 1.23 | 3209 -> 733 |
 | bench_fib    | 1.56 | 1.20 | 6096 -> 1739 |
@@ -107,8 +127,9 @@ the ISS, and prints a `STATS` line (cycles, mispredicts, cache misses, ...).
 * Async-read cache arrays limit fmax; registering the cache read adds a fetch stage.
 * Get fmax/area with Yosys + nextpnr or Vivado; run `riscv-tests` / a C benchmark (CoreMark) once you have a RISC-V gcc.
 
-## Resume bullets (fill in X/Y from your RTL run)
+## Resume bullets
 
-* Designed and verified a 5-stage pipelined RV32I processor in SystemVerilog with data forwarding, load-use stalling, and branch flushing; verified against a Python golden-model ISS (register file + retired-instruction count) across 10 directed and benchmark programs.
-* Implemented split direct-mapped L1 I/D caches (write-back/write-allocate D-cache) over a latency-modelled shared memory, with FSM-based refill and dirty-victim write-back.
-* Added a gshare + BTB branch predictor, cutting mispredictions from X to Y and CPI from X to Y on sort/Fibonacci/matrix-multiply benchmarks.
+* Designed and verified a 5-stage pipelined RV32I processor in SystemVerilog with data forwarding, load-use stalling, and branch flushing; verified against a Python golden-model ISS (all registers + retired-instruction count) on 10 directed and benchmark programs, with CI on every push.
+* Implemented split direct-mapped L1 I/D caches (write-back/write-allocate D-cache) over a latency-modelled shared memory, with FSM-based refill and dirty-victim write-back; achieved CPI of 1.12-1.23 on matrix-multiply, sort, and recursive-Fibonacci benchmarks.
+* Added a gshare + BTB branch predictor reaching 76-99% prediction accuracy across benchmarks; built a cycle-level model and mutation tests that caught an injected forwarding-under-stall bug.
+  (Once you run `make bench BP_MODE=0`, add the measured before/after CPI to this bullet.)

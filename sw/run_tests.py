@@ -41,7 +41,7 @@ def main():
         bacc = 1 - st["mispred"] / max(1, st["ctrl"])
         ih = 1 - st["ic_miss"] / max(1, st["ic_acc"])
         dh = 1 - st["dc_miss"] / max(1, st["dc_acc"]) if st["dc_acc"] else float("nan")
-        print(f"{name:16s} {res.group(1) if res else '?':7s} {st['cycles']:8d} {st['instret']:8d} {cpi:5.2f} {bacc:7.1%} {ih:7.1%} {dh:7.1%}")
+        print(f"{name:16s} {res.group(1) if res else '?':7s} {st['cycles']:8d} {st['instret']:8d} {cpi:5.2f} {bacc:7.1%} {ih:7.1%} {('   n/a' if dh != dh else format(dh, '7.1%'))}")
         if not ok:
             print("   " + "\n   ".join(l for l in out.splitlines() if "MISMATCH" in l or "FAIL" in l)[:600])
         rows.append(dict(test=name, ok=ok, cpi=round(cpi, 3), **st))

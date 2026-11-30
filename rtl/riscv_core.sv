@@ -259,6 +259,15 @@ module riscv_core #(
   assign bp_upd_valid = ex_fire & (idex_is_branch | idex_is_jal | idex_is_jalr);
   assign bp_upd_taken = actual_taken;
 
+`ifdef TRACE
+  // one line per resolved control-flow instruction; diffed against the model
+  always @(posedge clk) begin
+    if (!rst && bp_upd_valid)
+      $display("BR cyc=%0d pc=%08h pred=%08h act=%08h mis=%0d idx=%0d",
+               cnt_cycles, idex_pc, idex_pred_npc, actual_npc, redirect, idex_pred_idx);
+  end
+`endif
+
   // =====================================================================
   // Sequential logic
   // =====================================================================

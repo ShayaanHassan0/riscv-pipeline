@@ -64,7 +64,9 @@ module branch_predictor #(
       btb_valid  <= '0;
       btb_uncond <= '0;
       ghr        <= '0;
+      // verilator lint_off BLKLOOPINIT
       for (i = 0; i < PHT_N; i = i + 1) pht[i] <= 2'b01;   // weakly not-taken
+      // verilator lint_on BLKLOOPINIT
     end else if (upd_valid) begin
       if (upd_is_cond) begin
         if (upd_taken) begin

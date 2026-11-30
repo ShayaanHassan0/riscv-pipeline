@@ -164,6 +164,7 @@ class Model:
                  memwb_valid=0, memwb_data=0, memwb_rd=0, memwb_reg_write=0, memwb_is_ecall=0,
                  cycles=0, instret=0, ctrl=0, mispred=0, loaduse=0, ifstall=0, dstall=0)
         self.r = z
+        self.trace = []
 
     # ------------------------------------------------------------------ predictor
     def bp_lookup(self, pc):
@@ -384,6 +385,8 @@ class Model:
 
         # --- predictor update (uses pre-update state for the lookup above)
         if bp_upd_valid:
+            self.trace.append((r["cycles"], r["idex_pc"], r["idex_pred_npc"], actual_npc,
+                               int(redirect), r["idex_pred_idx"]))
             self.bp_update(r["idex_pc"], bool(r["idex_is_branch"]), actual_taken, actual_npc,
                            r["idex_pred_idx"])
 

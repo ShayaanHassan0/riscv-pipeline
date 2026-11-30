@@ -2,6 +2,7 @@
 #   make test                       run all tests on Verilator
 #   make test SIM=iverilog          ... on Icarus Verilog (>= 12, best effort)
 #   make test MEM_LATENCY=20 DCACHE_LINES=32 BP_MODE=0   (design-space knobs)
+#   make test TRACE=1               build with per-branch trace (see model/trace_diff.py)
 #   make selftest                   validate assembler + ISS (no HDL tools needed)
 #   make model                      cycle-level Python model vs ISS (no HDL tools needed)
 SIM          ?= verilator
@@ -24,15 +25,16 @@ PARAMS := MEM_LATENCY=$(MEM_LATENCY) ICACHE_LINES=$(ICACHE_LINES) DCACHE_LINES=$
 ifeq ($(SIM),verilator)
 SIMCMD := $(BUILD)/obj/sim
 $(SIMCMD): $(RTL) $(TB) rtl/defs.svh
-	verilator --binary --timing -Wno-fatal -Wno-WIDTH -Wno-UNOPTFLAT -Irtl --top-module tb_top \
+	mkdir -p $(BUILD)/obj
+	verilator --binary --timing -Wno-fatal -Wno-TIMESCALEMOD -Wno-WIDTH -Wno-UNOPTFLAT -Irtl --top-module tb_top \
 	  $(foreach p,$(PARAMS),-G$(word 1,$(subst =, ,$(p)))=$(word 2,$(subst =, ,$(p)))) \
-	  $(if $(WAVES),--trace -DWAVES,) --Mdir $(BUILD)/obj -o sim $(RTL) $(TB)
+	  $(if $(WAVES),--trace -DWAVES,) $(if $(TRACE),-DTRACE,) --Mdir $(BUILD)/obj -o sim $(RTL) $(TB)
 else
 SIMCMD := vvp $(BUILD)/sim.vvp
 $(BUILD)/sim.vvp: $(RTL) $(TB) rtl/defs.svh
 	mkdir -p $(BUILD)
 	iverilog -g2012 -Irtl -s tb_top \
-	  $(foreach p,$(PARAMS),-P tb_top.$(p)) $(if $(WAVES),-DWAVES,) -o $@ $(RTL) $(TB)
+	  $(foreach p,$(PARAMS),-P tb_top.$(p)) $(if $(WAVES),-DWAVES,) $(if $(TRACE),-DTRACE,) -o $@ $(RTL) $(TB)
 SIMCMD_DEP := $(BUILD)/sim.vvp
 endif
 
